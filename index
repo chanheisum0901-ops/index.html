@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="均價計算機">
+    <title>股票平均成本計算機</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for interactive charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome for crisp iOS-style icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter & Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', 'Inter', '"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        ios: {
+                            bg: '#F2F2F7',
+                            card: '#FFFFFF',
+                            blue: '#007AFF',
+                            green: '#34C759',
+                            red: '#FF3B30',
+                            orange: '#FF9500',
+                            gray: '#8E8E93',
+                            lightGray: '#E5E5EA',
+                            separator: 'rgba(60, 60, 67, 0.12)',
+                        }
+                    },
+                    boxShadow: {
+                        'ios': '0 4px 20px rgba(0, 0, 0, 0.04)',
+                        'ios-sm': '0 2px 10px rgba(0, 0, 0, 0.03)',
+                        'ios-lg': '0 10px 30px rgba(0, 122, 255, 0.15)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* 自訂 iOS 質感與安全區域樣式 */
+        body {
+            background-color: #F2F2F7;
+            color: #1C1C1E;
+            -webkit-tap-highlight-color: transparent;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: calc(env(safe-area-inset-bottom) + 90px);
+        }
+
+        /* 毛玻璃效果 */
+        .ios-blur {
+            background-color: rgba(242, 242, 247, 0.78);
+            backdrop-filter: saturate(180%) blur(20px);
+            -webkit-backdrop-filter: saturate(180%) blur(20px);
+        }
+
+        .ios-card-blur {
+            background-color: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        /* 隱藏捲軸但保留滑動功能 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* iOS 風格滑桿 */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #E5E5EA;
+            border-radius: 999px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #FFFFFF;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -9px;
+            border: 0.5px solid rgba(0,0,0,0.04);
+        }
+
+        /* 底部彈出選單動畫 */
+        .sheet-enter {
+            transform: translateY(100%);
+            transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+        }
+        .sheet-enter-active {
+            transform: translateY(0);
+        }
+
+        /* 防止 iOS Safari 輸入框自動放大 */
+        input, select {
+            font-size: 16px !important;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-ios-blue selection:text-white">
+
+    <!-- 頂部毛玻璃導覽列 -->
+    <header class="sticky top-0 z-30 ios-blur border-b border-ios-separator px-4 py-3 transition-all">
+        <div class="max-w-lg mx-auto flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-semibold tracking-wider text-ios-gray uppercase">投資組合工具</p>
+                <h1 class="text-xl font-bold tracking-tight text-gray-900">平均成本計算機</h1>
+            </div>
+            <div class="flex items-center space-x-2">
+                <!-- PWA 加到主畫面提示按鈕 -->
+                <button onclick="openPwaModal()" class="w-9 h-9 rounded-full bg-white shadow-ios-sm flex items-center justify-center text-ios-blue active:scale-95 transition-transform" aria-label="加到主畫面">
+                    <i class="fa-solid fa-arrow-up-from-bracket text-sm"></i>
+                </button>
+                <!-- 新增股票按鈕 -->
+                <button onclick="openAddStockModal()" class="px-3.5 py-2 rounded-full bg-ios-blue text-white text-sm font-semibold shadow-ios-sm flex items-center gap-1.5 active:scale-95 transition-transform">
+                    <i class="fa-solid fa-plus text-xs"></i>
+                    <span>新增股票</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 多檔股票橫向切換標籤 -->
+        <div class="max-w-lg mx-auto mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="stockTabsContainer">
+            <!-- 動態生成股票標籤 -->
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="max-w-lg mx-auto px-4 pt-4 space-y-5">
+
+        <!-- 1. 視覺總覽儀表板 (Hero Dashboard) -->
+        <section class="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#007AFF] via-[#0062CC] to-[#004499] text-white p-5 shadow-ios-lg">
+            <!-- 裝飾性光暈 -->
+            <div class="absolute -top-12 -right-12 w-40 h-40 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
+            <div class="absolute -bottom-10 -left-10 w-32 h-32 bg-ios-green/20 rounded-full blur-xl pointer-events-none"></div>
+
+            <div class="relative z-10">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span id="currentStockBadge" class="px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-sm text-xs font-semibold tracking-wide">--</span>
+                        <h2 id="currentStockName" class="text-sm font-medium text-white/90 truncate max-w-[180px]">載入中...</h2>
+                    </div>
+                    <button onclick="confirmDeleteCurrentStock()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 active:scale-90 transition-all" title="刪除此股票">
+                        <i class="fa-regular fa-trash-can text-xs"></i>
+                    </button>
+                </div>
+
+                <!-- 核心數據：平均買入均價 -->
+                <div class="mt-4 mb-5">
+                    <p class="text-xs font-medium text-blue-100/90 flex items-center gap-1.5">
+                        <span>最終平均買入均價 (Average Cost)</span>
+                    </p>
+                    <div class="flex items-baseline gap-1 mt-1">
+                        <span class="text-2xl font-semibold text-blue-100">$</span>
+                        <span id="displayAvgPrice" class="text-5xl font-extrabold tracking-tight tabular-nums">0.00</span>
+                        <span class="text-sm font-medium text-blue-100/80 ml-1">/ 股</span>
+                    </div>
+                </div>
+
+                <!-- 次要數據卡片網格 -->
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div class="bg-white/15 backdrop-blur-md rounded-2xl p-3 border border-white/10">
+                        <p class="text-[11px] text-blue-100/80 font-medium">總投入金額</p>
+                        <p id="displayTotalAmount" class="text-sm sm:text-base font-bold mt-0.5 tabular-nums truncate">$0</p>
+                    </div>
+                    <div class="bg-white/15 backdrop-blur-md rounded-2xl p-3 border border-white/10">
+                        <p class="text-[11px] text-blue-100/80 font-medium">總持有股數</p>
+                        <p id="displayTotalShares" class="text-sm sm:text-base font-bold mt-0.5 tabular-nums truncate">0</p>
+                    </div>
+                    <div class="bg-white/15 backdrop-blur-md rounded-2xl p-3 border border-white/10">
+                        <p class="text-[11px] text-blue-100/80 font-medium">總交易次數</p>
+                        <p id="displayTotalCount" class="text-sm sm:text-base font-bold mt-0.5 tabular-nums">0 次</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. 快速新增買入紀錄卡片 (支援次數批次輸入) -->
+        <section class="bg-ios-card rounded-[24px] p-5 shadow-ios">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-xl bg-ios-blue/10 text-ios-blue flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-layer-group"></i>
+                    </span>
+                    新增分批買入 / 定投紀錄
+                </h3>
+                <span class="text-[11px] font-medium text-ios-green bg-ios-green/10 px-2.5 py-1 rounded-full">即時計算均價</span>
+            </div>
+
+            <form id="addRecordForm" onsubmit="handleAddRecord(event)" class="space-y-3.5">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-ios-gray mb-1.5 ml-1">每次投入金額 ($)</label>
+                        <div class="relative">
+                            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 font-semibold">$</span>
+                            <input type="number" id="inputAmount" step="any" min="0.01" required placeholder="例如: 1000"
+                                class="w-full bg-ios-bg rounded-2xl pl-8 pr-3 py-3 text-gray-900 font-semibold outline-none focus:ring-2 focus:ring-ios-blue/40 transition-all">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-ios-gray mb-1.5 ml-1">每次買入股數</label>
+                        <input type="number" id="inputShares" step="any" min="0.0001" required placeholder="例如: 10"
+                            class="w-full bg-ios-bg rounded-2xl px-3.5 py-3 text-gray-900 font-semibold outline-none focus:ring-2 focus:ring-ios-blue/40 transition-all">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 items-end">
+                    <div>
+                        <label class="block text-xs font-semibold text-ios-gray mb-1.5 ml-1">投入次數 (定投批次)</label>
+                        <div class="flex items-center bg-ios-bg rounded-2xl p-1">
+                            <button type="button" onclick="adjustRepeatCount(-1)" class="w-10 h-10 rounded-xl bg-white shadow-sm text-gray-700 font-bold active:scale-95 transition-transform">-</button>
+                            <input type="number" id="inputRepeat" value="1" min="1" max="100" required
+                                class="w-full bg-transparent text-center font-bold text-gray-900 outline-none">
+                            <button type="button" onclick="adjustRepeatCount(1)" class="w-10 h-10 rounded-xl bg-white shadow-sm text-gray-700 font-bold active:scale-95 transition-transform">+</button>
+                        </div>
+                    </div>
+                    <div class="bg-blue-50/70 rounded-2xl px-3 py-2.5 border border-blue-100/80">
+                        <p class="text-[11px] text-ios-blue font-medium">單次隱含成交價</p>
+                        <p id="previewUnitPrice" class="text-sm font-bold text-ios-blue tabular-nums">$0.00 / 股</p>
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-3.5 rounded-2xl bg-ios-blue hover:bg-blue-600 active:scale-[0.98] text-white font-bold text-[15px] shadow-ios-sm transition-all flex items-center justify-center gap-2 mt-1">
+                    <i class="fa-solid fa-plus-circle"></i>
+                    <span id="submitBtnText">加入買入紀錄</span>
+                </button>
+            </form>
+        </section>
+
+        <!-- 3. 互動式視覺圖表區 (Chart.js) -->
+        <section class="bg-ios-card rounded-[24px] p-5 shadow-ios">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-xl bg-ios-green/10 text-ios-green flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-chart-line"></i>
+                    </span>
+                    視覺分析圖表
+                </h3>
+                <!-- 圖表切換分段控制項 (iOS Segmented Control) -->
+                <div class="bg-ios-bg p-1 rounded-xl flex text-xs font-semibold">
+                    <button id="btnChartLine" onclick="switchChart('line')" class="px-3 py-1.5 rounded-lg bg-white text-gray-900 shadow-sm transition-all">均價走勢</button>
+                    <button id="btnChartBar" onclick="switchChart('bar')" class="px-3 py-1.5 rounded-lg text-ios-gray transition-all">投入佔比</button>
+                </div>
+            </div>
+
+            <div class="relative h-56 w-full">
+                <canvas id="mainChart"></canvas>
+                <!-- 無資料提示遮罩 -->
+                <div id="chartEmptyState" class="hidden absolute inset-0 flex flex-col items-center justify-center text-ios-gray bg-white/90 rounded-xl">
+                    <i class="fa-solid fa-chart-simple text-3xl mb-2 opacity-30"></i>
+                    <p class="text-xs font-medium">新增買入紀錄後自動繪製圖表</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. 試算模擬器 (預測下次加倉後均價) -->
+        <section class="bg-ios-card rounded-[24px] p-5 shadow-ios border border-ios-green/20">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-xl bg-orange-500/10 text-ios-orange flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    </span>
+                    下次加倉攤平試算
+                </h3>
+                <span id="simDiffBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-gray-100 text-gray-500">無變化</span>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <div class="flex justify-between text-xs font-semibold mb-1.5">
+                        <span class="text-ios-gray">模擬投入金額 ($)</span>
+                        <span id="simAmountLabel" class="text-gray-900 tabular-nums">$1,000</span>
+                    </div>
+                    <input type="range" id="simAmountSlider" min="100" max="50000" step="100" value="1000" oninput="updateSimulation()">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs font-semibold mb-1.5">
+                        <span class="text-ios-gray">模擬買入股數</span>
+                        <span id="simSharesLabel" class="text-gray-900 tabular-nums">10 股</span>
+                    </div>
+                    <input type="range" id="simSharesSlider" min="1" max="500" step="1" value="10" oninput="updateSimulation()">
+                </div>
+
+                <!-- 模擬結果預覽卡片 -->
+                <div class="bg-ios-bg rounded-2xl p-4 flex items-center justify-between">
+                    <div>
+                        <p class="text-[11px] font-medium text-ios-gray">預測新平均均價</p>
+                        <p class="text-2xl font-extrabold text-gray-900 tabular-nums mt-0.5">$<span id="simNewAvg">0.00</span></p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-[11px] font-medium text-ios-gray">預估成交單價</p>
+                        <p class="text-sm font-bold text-ios-blue tabular-nums mt-0.5">$<span id="simBuyPrice">100.00</span></p>
+                        <button onclick="applySimulationToForm()" class="mt-1.5 text-[11px] font-semibold text-ios-blue underline">帶入上方新增</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. 買入明細紀錄列表 -->
+        <section class="bg-ios-card rounded-[24px] p-5 shadow-ios">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center text-sm">
+                        <i class="fa-solid fa-list-ul"></i>
+                    </span>
+                    買入明細紀錄
+                </h3>
+                <button onclick="confirmClearRecords()" class="text-xs font-semibold text-ios-red active:opacity-60">清空明細</button>
+            </div>
+
+            <div id="recordsList" class="divide-y divide-ios-separator">
+                <!-- 動態產生紀錄列表 -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 底部提示 Toast -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
+        <div class="bg-gray-900/90 backdrop-blur-md text-white text-sm font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2">
+            <i class="fa-solid fa-circle-check text-ios-green"></i>
+            <span id="toastMessage">已儲存</span>
+        </div>
+    </div>
+
+    <!-- Modal 1: 新增股票 -->
+    <div id="addStockModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-xs" onclick="closeAddStockModal()"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[28px] p-6 pb-10 max-w-lg mx-auto shadow-2xl sheet-enter" id="addStockSheet">
+            <div class="w-10 h-1.5 bg-gray-300 rounded-full mx-auto mb-5"></div>
+            <h3 class="text-xl font-bold text-gray-900 mb-4">新增追蹤股票</h3>
+            <form onsubmit="handleAddStock(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-ios-gray mb-1.5 ml-1">股票代號 (例如: AAPL, 0700.HK, 2330)</label>
+                    <input type="text" id="newStockSymbol" required maxlength="12" placeholder="輸入代號"
+                        class="w-full bg-ios-bg rounded-2xl px-4 py-3.5 text-gray-900 font-bold uppercase outline-none focus:ring-2 focus:ring-ios-blue/40">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-ios-gray mb-1.5 ml-1">股票名稱 (選填)</label>
+                    <input type="text" id="newStockName" maxlength="20" placeholder="例如: 蘋果公司"
+                        class="w-full bg-ios-bg rounded-2xl px-4 py-3.5 text-gray-900 font-medium outline-none focus:ring-2 focus:ring-ios-blue/40">
+                </div>
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeAddStockModal()" class="flex-1 py-3.5 rounded-2xl bg-ios-bg text-gray-700 font-bold">取消</button>
+                    <button type="submit" class="flex-1 py-3.5 rounded-2xl bg-ios-blue text-white font-bold shadow-ios-sm">建立</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 2: 編輯單筆紀錄 -->
+    <div id="editRecordModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-xs" onclick="closeEditRecordModal()"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[28px] p-6 pb-10 max-w-lg mx-auto shadow-2xl sheet-enter" id="editRecordSheet">
+            <div class="w-10 h-1.5 bg-gray-300 rounded-full mx-auto mb-5"></div>
+            <h3 class="text-xl font-bold text-gray-900 mb-4">編輯買入紀錄</h3>
+            <form onsubmit="handleSaveEditRecord(event)" class="space-y-4">
+                <input type="hidden" id="editRecordId">
+                <div>
+                    <label class="block text-xs font-semibold text-ios-gray mb-1.5 ml-1">投入金額 ($)</label>
+                    <input type="number" id="editRecordAmount" step="any" min="0.01" required
+                        class="w-full bg-ios-bg rounded-2xl px-4 py-3.5 text-gray-900 font-bold outline-none focus:ring-2 focus:ring-ios-blue/40">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-ios-gray mb-1.5 ml-1">股數</label>
+                    <input type="number" id="editRecordShares" step="any" min="0.0001" required
+                        class="w-full bg-ios-bg rounded-2xl px-4 py-3.5 text-gray-900 font-bold outline-none focus:ring-2 focus:ring-ios-blue/40">
+                </div>
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeEditRecordModal()" class="flex-1 py-3.5 rounded-2xl bg-ios-bg text-gray-700 font-bold">取消</button>
+                    <button type="submit" class="flex-1 py-3.5 rounded-2xl bg-ios-blue text-white font-bold shadow-ios-sm">儲存修改</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 3: PWA 加到主畫面教學 -->
+    <div id="pwaModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-xs" onclick="closePwaModal()"></div>
+        <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[28px] p-6 pb-10 max-w-lg mx-auto shadow-2xl sheet-enter" id="pwaSheet">
+            <div class="w-10 h-1.5 bg-gray-300 rounded-full mx-auto mb-5"></div>
+            <div class="flex items-center gap-3 mb-4">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-ios-blue to-blue-700 text-white flex items-center justify-center text-xl shadow-md">
+                    <i class="fa-solid fa-calculator"></i>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-gray-900">加到 iPhone 主畫面</h3>
+                    <p class="text-xs text-ios-gray">像原生 App 一樣隨時快速開啟</p>
+                </div>
+            </div>
+            <div class="space-y-3 bg-ios-bg rounded-2xl p-4 text-sm text-gray-700">
+                <div class="flex items-center gap-3">
+                    <span class="w-6 h-6 rounded-full bg-white text-ios-blue font-bold text-xs flex items-center justify-center shadow-sm">1</span>
+                    <p>點擊 Safari 底部的 <i class="fa-solid fa-arrow-up-from-bracket text-ios-blue mx-1"></i> <strong>分享</strong> 按鈕</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="w-6 h-6 rounded-full bg-white text-ios-blue font-bold text-xs flex items-center justify-center shadow-sm">2</span>
+                    <p>向下滑動並選擇 <strong>「加入主畫面」</strong></p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="w-6 h-6 rounded-full bg-white text-ios-blue font-bold text-xs flex items-center justify-center shadow-sm">3</span>
+                    <p>點擊右上角的 <strong>「新增」</strong> 即可完成</p>
+                </div>
+            </div>
+            <button onclick="closePwaModal()" class="w-full mt-5 py-3.5 rounded-2xl bg-ios-blue text-white font-bold">知道了</button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 資料狀態與 LocalStorage 管理
+        // ==========================================
+        const STORAGE_KEY = 'ios_stock_avg_calc_v1';
+
+        // 預設示範資料
+        const DEFAULT_DATA = {
+            activeStockId: 'stock_aapl',
+            stocks: [
+                {
+                    id: 'stock_aapl',
+                    symbol: 'AAPL',
+                    name: 'Apple Inc.',
+                    records: [
+                        { id: 'r1', amount: 1850, shares: 10, date: '2026-10-01' },
+                        { id: 'r2', amount: 1750, shares: 10, date: '2026-11-01' },
+                        { id: 'r3', amount: 1920, shares: 10, date: '2026-12-01' }
+                    ]
+                },
+                {
+                    id: 'stock_tsm',
+                    symbol: '0700.HK',
+                    name: '騰訊控股',
+                    records: [
+                        { id: 't1', amount: 3800, shares: 10, date: '2026-11-15' },
+                        { id: 't2', amount: 3600, shares: 10, date: '2026-12-10' }
+                    ]
+                }
+            ]
+        };
+
+        let appData = loadData();
+        let currentChartType = 'line'; // 'line' or 'bar'
+        let chartInstance = null;
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.stocks) && parsed.stocks.length > 0) {
+                        return parsed;
+                    }
+                }
+            } catch (e) {
+                console.error('讀取 LocalStorage 失敗:', e);
+            }
+            return JSON.parse(JSON.stringify(DEFAULT_DATA));
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            } catch (e) {
+                console.error('儲存 LocalStorage 失敗:', e);
+            }
+        }
+
+        function getActiveStock() {
+            let stock = appData.stocks.find(s => s.id === appData.activeStockId);
+            if (!stock && appData.stocks.length > 0) {
+                stock = appData.stocks[0];
+                appData.activeStockId = stock.id;
+            }
+            return stock;
+        }
+
+        // ==========================================
+        // 格式化工具
+        // ==========================================
+        function formatMoney(num, decimals = 2) {
+            return Number(num || 0).toLocaleString('en-US', {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            });
+        }
+
+        function formatShares(num) {
+            const n = Number(num || 0);
+            return Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { maximumFractionDigits: 4 });
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').innerText = msg;
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 2200);
+        }
+
+        // ==========================================
+        // 核心渲染邏輯
+        // ==========================================
+        function renderAll() {
+            const stock = getActiveStock();
+            if (!stock) return;
+
+            renderTabs();
+            renderDashboard(stock);
+            renderRecordsList(stock);
+            renderChart(stock);
+            updateSimulation();
+        }
+
+        function renderTabs() {
+            const container = document.getElementById('stockTabsContainer');
+            container.innerHTML = '';
+
+            appData.stocks.forEach(stock => {
+                const isActive = stock.id === appData.activeStockId;
+                const btn = document.createElement('button');
+                btn.className = `px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all active:scale-95 ${
+                    isActive
+                        ? 'bg-gray-900 text-white shadow-sm'
+                        : 'bg-white/80 text-gray-600 hover:bg-white border border-gray-200/60'
+                }`;
+                btn.innerText = stock.symbol;
+                btn.onclick = () => {
+                    appData.activeStockId = stock.id;
+                    saveData();
+                    renderAll();
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function calculateTotals(stock) {
+            let totalAmount = 0;
+            let totalShares = 0;
+            stock.records.forEach(r => {
+                totalAmount += Number(r.amount);
+                totalShares += Number(r.shares);
+            });
+            const avgPrice = totalShares > 0 ? totalAmount / totalShares : 0;
+            return { totalAmount, totalShares, avgPrice, count: stock.records.length };
+        }
+
+        function renderDashboard(stock) {
+            const { totalAmount, totalShares, avgPrice, count } = calculateTotals(stock);
+
+            document.getElementById('currentStockBadge').innerText = stock.symbol;
+            document.getElementById('currentStockName').innerText = stock.name || stock.symbol;
+            document.getElementById('displayAvgPrice').innerText = formatMoney(avgPrice, 2);
+            document.getElementById('displayTotalAmount').innerText = '$' + formatMoney(totalAmount, totalAmount % 1 === 0 ? 0 : 2);
+            document.getElementById('displayTotalShares').innerText = formatShares(totalShares);
+            document.getElementById('displayTotalCount').innerText = `${count} 次`;
+        }
+
+        function renderRecordsList(stock) {
+            const listEl = document.getElementById('recordsList');
+            listEl.innerHTML = '';
+
+            if (stock.records.length === 0) {
+                listEl.innerHTML = `
+                    <div class="py-10 text-center text-ios-gray">
+                        <i class="fa-regular fa-folder-open text-3xl mb-2 opacity-40"></i>
+                        <p class="text-sm font-medium">尚無買入紀錄</p>
+                        <p class="text-xs opacity-70 mt-0.5">在上方輸入金額與股數開始計算</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // 反向顯示（最新的在上面），但保留序號
+            [...stock.records].reverse().forEach((rec, idx) => {
+                const realIndex = stock.records.length - idx;
+                const unitPrice = rec.shares > 0 ? rec.amount / rec.shares : 0;
+
+                const item = document.createElement('div');
+                item.className = 'py-3.5 flex items-center justify-between gap-3';
+                item.innerHTML = `
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-9 h-9 rounded-2xl bg-ios-bg text-ios-blue font-bold text-xs flex items-center justify-center shrink-0">
+                            #${realIndex}
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-sm font-bold text-gray-900 tabular-nums truncate">
+                                $${formatMoney(rec.amount, rec.amount % 1 === 0 ? 0 : 2)}
+                                <span class="text-xs font-medium text-ios-gray ml-1">/ ${formatShares(rec.shares)} 股</span>
+                            </p>
+                            <p class="text-[11px] font-medium text-ios-gray mt-0.5">
+                                單價 <span class="text-gray-700 font-semibold">$${formatMoney(unitPrice, 2)}</span>
+                                ${rec.date ? ` • ${rec.date}` : ''}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button onclick="openEditRecordModal('${rec.id}')" class="w-8 h-8 rounded-full bg-ios-bg text-gray-600 flex items-center justify-center active:scale-90 transition-transform" aria-label="編輯">
+                            <i class="fa-solid fa-pen text-[11px]"></i>
+                        </button>
+                        <button onclick="deleteRecord('${rec.id}')" class="w-8 h-8 rounded-full bg-red-50 text-ios-red flex items-center justify-center active:scale-90 transition-transform" aria-label="刪除">
+                            <i class="fa-solid fa-trash-can text-[11px]"></i>
+                        </button>
+                    </div>
+                `;
+                listEl.appendChild(item);
+            });
+        }
+
+        // ==========================================
+        // 圖表繪製 (Chart.js)
+        // ==========================================
+        function switchChart(type) {
+            currentChartType = type;
+            const btnLine = document.getElementById('btnChartLine');
+            const btnBar = document.getElementById('btnChartBar');
+
+            if (type === 'line') {
+                btnLine.className = 'px-3 py-1.5 rounded-lg bg-white text-gray-900 shadow-sm transition-all';
+                btnBar.className = 'px-3 py-1.5 rounded-lg text-ios-gray transition-all';
+            } else {
+                btnBar.className = 'px-3 py-1.5 rounded-lg bg-white text-gray-900 shadow-sm transition-all';
+                btnLine.className = 'px-3 py-1.5 rounded-lg text-ios-gray transition-all';
+            }
+            renderChart(getActiveStock());
+        }
+
+        function renderChart(stock) {
+            const emptyState = document.getElementById('chartEmptyState');
+            if (!stock || stock.records.length === 0) {
+                emptyState.classList.remove('hidden');
+                if (chartInstance) {
+                    chartInstance.destroy();
+                    chartInstance = null;
+                }
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            const ctx = document.getElementById('mainChart').getContext('2d');
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+
+            const labels = [];
+            const avgData = [];
+            const buyPriceData = [];
+            const amountData = [];
+
+            let cumAmount = 0;
+            let cumShares = 0;
+
+            stock.records.forEach((r, idx) => {
+                labels.push(`第${idx + 1}次`);
+                cumAmount += Number(r.amount);
+                cumShares += Number(r.shares);
+                avgData.push(Number((cumAmount / cumShares).toFixed(2)));
+                buyPriceData.push(Number((r.amount / r.shares).toFixed(2)));
+                amountData.push(Number(r.amount));
+            });
+
+            if (currentChartType === 'line') {
+                const gradient = ctx.createLinearGradient(0, 0, 0, 220);
+                gradient.addColorStop(0, 'rgba(0, 122, 255, 0.25)');
+                gradient.addColorStop(1, 'rgba(0, 122, 255, 0.0)');
+
+                chartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                label: '累積平均均價',
+                                data: avgData,
+                                borderColor: '#007AFF',
+                                backgroundColor: gradient,
+                                borderWidth: 3,
+                                fill: true,
+                                tension: 0.35,
+                                pointBackgroundColor: '#FFFFFF',
+                                pointBorderColor: '#007AFF',
+                                pointBorderWidth: 2,
+                                pointRadius: 4,
+                            },
+                            {
+                                label: '當次買入單價',
+                                data: buyPriceData,
+                                borderColor: '#34C759',
+                                borderWidth: 2,
+                                borderDash: [4, 4],
+                                fill: false,
+                                tension: 0.2,
+                                pointBackgroundColor: '#34C759',
+                                pointRadius: 3,
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: { boxWidth: 10, font: { size: 11, weight: '600' }, usePointStyle: true }
+                            },
+                            tooltip: {
+                                backgroundColor: 'rgba(28, 28, 30, 0.9)',
+                                cornerRadius: 12,
+                                padding: 10,
+                                callbacks: {
+                                    label: (ctx) => `${ctx.dataset.label}: $${ctx.parsed.y}`
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { font: { size: 11 }, color: '#8E8E93' } },
+                            y: {
+                                grid: { color: 'rgba(60, 60, 67, 0.06)' },
+                                ticks: { font: { size: 11 }, color: '#8E8E93', callback: v => '$' + v }
+                            }
+                        }
+                    }
+                });
+            } else {
+                chartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: [{
+                            label: '投入金額 ($)',
+                            data: amountData,
+                            backgroundColor: 'rgba(52, 199, 89, 0.85)',
+                            borderRadius: 8,
+                            barPercentage: 0.6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: 'rgba(28, 28, 30, 0.9)',
+                                cornerRadius: 12,
+                                padding: 10,
+                                callbacks: {
+                                    label: (ctx) => `投入金額: $${formatMoney(ctx.parsed.y, 0)}`
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { font: { size: 11 }, color: '#8E8E93' } },
+                            y: {
+                                grid: { color: 'rgba(60, 60, 67, 0.06)' },
+                                ticks: { font: { size: 11 }, color: '#8E8E93', callback: v => '$' + v }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        // ==========================================
+        // 新增紀錄與批次定投操作
+        // ==========================================
+        const inputAmountEl = document.getElementById('inputAmount');
+        const inputSharesEl = document.getElementById('inputShares');
+        const inputRepeatEl = document.getElementById('inputRepeat');
+
+        function updatePreviewUnitPrice() {
+            const amt = parseFloat(inputAmountEl.value) || 0;
+            const shs = parseFloat(inputSharesEl.value) || 0;
+            const rep = parseInt(inputRepeatEl.value) || 1;
+            const price = shs > 0 ? amt / shs : 0;
+            document.getElementById('previewUnitPrice').innerText = `$${formatMoney(price, 2)} / 股`;
+            document.getElementById('submitBtnText').innerText = rep > 1 ? `批次加入 ${rep} 筆紀錄` : '加入買入紀錄';
+        }
+
+        inputAmountEl.addEventListener('input', updatePreviewUnitPrice);
+        inputSharesEl.addEventListener('input', updatePreviewUnitPrice);
+        inputRepeatEl.addEventListener('input', updatePreviewUnitPrice);
+
+        function adjustRepeatCount(delta) {
+            let val = parseInt(inputRepeatEl.value) || 1;
+            val = Math.min(100, Math.max(1, val + delta));
+            inputRepeatEl.value = val;
+            updatePreviewUnitPrice();
+        }
+
+        function handleAddRecord(e) {
+            e.preventDefault();
+            const stock = getActiveStock();
+            if (!stock) return;
+
+            const amount = parseFloat(inputAmountEl.value);
+            const shares = parseFloat(inputSharesEl.value);
+            const repeat = Math.max(1, parseInt(inputRepeatEl.value) || 1);
+
+            if (isNaN(amount) || amount <= 0 || isNaN(shares) || shares <= 0) {
+                showToast('請輸入有效的金額與股數');
+                return;
+            }
+
+            const today = new Date().toISOString().split('T')[0];
+            for (let i = 0; i < repeat; i++) {
+                stock.records.push({
+                    id: 'rec_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+                    amount: amount,
+                    shares: shares,
+                    date: today
+                });
+            }
+
+            saveData();
+            renderAll();
+            inputAmountEl.value = '';
+            inputSharesEl.value = '';
+            inputRepeatEl.value = '1';
+            updatePreviewUnitPrice();
+            showToast(repeat > 1 ? `已新增 ${repeat} 筆定投紀錄` : '已新增買入紀錄');
+        }
+
+        function deleteRecord(recId) {
+            const stock = getActiveStock();
+            if (!stock) return;
+            stock.records = stock.records.filter(r => r.id !== recId);
+            saveData();
+            renderAll();
+            showToast('已刪除該筆紀錄');
+        }
+
+        function confirmClearRecords() {
+            const stock = getActiveStock();
+            if (!stock || stock.records.length === 0) return;
+            stock.records = [];
+            saveData();
+            renderAll();
+            showToast('已清空所有明細');
+        }
+
+        // ==========================================
+        // 試算模擬器邏輯
+        // ==========================================
+        function updateSimulation() {
+            const stock = getActiveStock();
+            if (!stock) return;
+            const { totalAmount, totalShares, avgPrice } = calculateTotals(stock);
+
+            const simAmt = parseFloat(document.getElementById('simAmountSlider').value) || 0;
+            const simShs = parseFloat(document.getElementById('simSharesSlider').value) || 1;
+
+            document.getElementById('simAmountLabel').innerText = '$' + formatMoney(simAmt, 0);
+            document.getElementById('simSharesLabel').innerText = formatShares(simShs) + ' 股';
+
+            const simBuyPrice = simAmt / simShs;
+            const newAvg = (totalAmount + simAmt) / (totalShares + simShs);
+
+            document.getElementById('simBuyPrice').innerText = formatMoney(simBuyPrice, 2);
+            document.getElementById('simNewAvg').innerText = formatMoney(newAvg, 2);
+
+            const badge = document.getElementById('simDiffBadge');
+            if (totalShares === 0) {
+                badge.innerText = '首筆預估';
+                badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-ios-blue';
+            } else {
+                const diff = newAvg - avgPrice;
+                const pct = avgPrice > 0 ? (diff / avgPrice) * 100 : 0;
+                if (diff < -0.001) {
+                    badge.innerText = `均價下降 ${Math.abs(pct).toFixed(2)}%`;
+                    badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-ios-green/15 text-ios-green';
+                } else if (diff > 0.001) {
+                    badge.innerText = `均價上升 +${pct.toFixed(2)}%`;
+                    badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-red-50 text-ios-red';
+                } else {
+                    badge.innerText = '持平';
+                    badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-gray-100 text-gray-500';
+                }
+            }
+        }
+
+        function applySimulationToForm() {
+            inputAmountEl.value = document.getElementById('simAmountSlider').value;
+            inputSharesEl.value = document.getElementById('simSharesSlider').value;
+            updatePreviewUnitPrice();
+            window.scrollTo({ top: 180, behavior: 'smooth' });
+            showToast('已帶入上方輸入框');
+        }
+
+        // ==========================================
+        // Modal 控制 (新增股票、編輯紀錄、PWA 提示)
+        // ==========================================
+        function openSheet(modalId, sheetId) {
+            const modal = document.getElementById(modalId);
+            const sheet = document.getElementById(sheetId);
+            modal.classList.remove('hidden');
+            requestAnimationFrame(() => sheet.classList.add('sheet-enter-active'));
+        }
+
+        function closeSheet(modalId, sheetId) {
+            const modal = document.getElementById(modalId);
+            const sheet = document.getElementById(sheetId);
+            sheet.classList.remove('sheet-enter-active');
+            setTimeout(() => modal.classList.add('hidden'), 300);
+        }
+
+        function openAddStockModal() { openSheet('addStockModal', 'addStockSheet'); }
+        function closeAddStockModal() { closeSheet('addStockModal', 'addStockSheet'); }
+
+        function openPwaModal() { openSheet('pwaModal', 'pwaSheet'); }
+        function closePwaModal() { closeSheet('pwaModal', 'pwaSheet'); }
+
+        function handleAddStock(e) {
+            e.preventDefault();
+            const symbol = document.getElementById('newStockSymbol').value.trim().toUpperCase();
+            const name = document.getElementById('newStockName').value.trim();
+            if (!symbol) return;
+
+            const newStock = {
+                id: 'stock_' + Date.now(),
+                symbol,
+                name: name || symbol,
+                records: []
+            };
+            appData.stocks.push(newStock);
+            appData.activeStockId = newStock.id;
+            saveData();
+            renderAll();
+
+            document.getElementById('newStockSymbol').value = '';
+            document.getElementById('newStockName').value = '';
+            closeAddStockModal();
+            showToast(`已新增 ${symbol}`);
+        }
+
+        function confirmDeleteCurrentStock() {
+            if (appData.stocks.length <= 1) {
+                showToast('至少須保留一檔股票');
+                return;
+            }
+            appData.stocks = appData.stocks.filter(s => s.id !== appData.activeStockId);
+            appData.activeStockId = appData.stocks[0].id;
+            saveData();
+            renderAll();
+            showToast('已刪除該檔股票');
+        }
+
+        function openEditRecordModal(recId) {
+            const stock = getActiveStock();
+            const rec = stock.records.find(r => r.id === recId);
+            if (!rec) return;
+            document.getElementById('editRecordId').value = rec.id;
+            document.getElementById('editRecordAmount').value = rec.amount;
+            document.getElementById('editRecordShares').value = rec.shares;
+            openSheet('editRecordModal', 'editRecordSheet');
+        }
+
+        function closeEditRecordModal() { closeSheet('editRecordModal', 'editRecordSheet'); }
+
+        function handleSaveEditRecord(e) {
+            e.preventDefault();
+            const recId = document.getElementById('editRecordId').value;
+            const amount = parseFloat(document.getElementById('editRecordAmount').value);
+            const shares = parseFloat(document.getElementById('editRecordShares').value);
+            const stock = getActiveStock();
+            const rec = stock.records.find(r => r.id === recId);
+            if (rec && amount > 0 && shares > 0) {
+                rec.amount = amount;
+                rec.shares = shares;
+                saveData();
+                renderAll();
+                closeEditRecordModal();
+                showToast('已更新紀錄');
+            }
+        }
+
+        // 初始化
+        window.onload = function () {
+            renderAll();
+        };
+    </script>
+</body>
+</html>
+請幫我寫成Safari的網頁
