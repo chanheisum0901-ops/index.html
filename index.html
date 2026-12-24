@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="zh-HK" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="均價計算機">
+    <title>股票平均成本計算機</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for interactive charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Fonts: Inter & Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', 'Inter', '"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        obsidian: '#0B0D12',
+                        surface: '#141822',
+                        emeraldGlow: '#10B981',
+                        auroraBlue: '#3B82F6',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* CSS 變數：控制深色/淺色雙模式 */
+        :root {
+            --bg-primary: #F2F2F7;
+            --text-primary: #111827;
+            --text-secondary: #6B7280;
+            --glass-bg: rgba(255, 255, 255, 0.72);
+            --glass-border: rgba(0, 0, 0, 0.06);
+            --glass-shadow: 0 10px 35px rgba(0, 0, 0, 0.05);
+            --header-bg: rgba(242, 242, 247, 0.78);
+            --input-bg: rgba(0, 0, 0, 0.045);
+            --sheet-bg: rgba(255, 255, 255, 0.96);
+            --divider: rgba(0, 0, 0, 0.07);
+        }
+
+        html.dark {
+            --bg-primary: #0B0D12;
+            --text-primary: #F9FAFB;
+            --text-secondary: #9CA3AF;
+            --glass-bg: rgba(20, 24, 34, 0.65);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+            --header-bg: rgba(11, 13, 18, 0.72);
+            --input-bg: rgba(255, 255, 255, 0.06);
+            --sheet-bg: rgba(20, 24, 34, 0.95);
+            --divider: rgba(255, 255, 255, 0.07);
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            -webkit-tap-highlight-color: transparent;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: calc(env(safe-area-inset-bottom) + 108px);
+            overflow-x: hidden;
+            transition: background-color 0.35s ease, color 0.35s ease;
+        }
+
+        /* 微光環境漸層背景 (Ambient Glow) */
+        .ambient-bg {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .ambient-orb {
+            position: absolute;
+            border-radius: 9999px;
+            filter: blur(90px);
+            opacity: 0.22;
+            transition: opacity 0.4s ease;
+        }
+        html:not(.dark) .ambient-orb {
+            opacity: 0.16;
+        }
+
+        /* 玻璃擬態卡片 */
+        .glass-card {
+            background: var(--glass-bg);
+            backdrop-filter: saturate(180%) blur(22px);
+            -webkit-backdrop-filter: saturate(180%) blur(22px);
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--glass-shadow);
+            transition: background 0.3s ease, border-color 0.3s ease;
+        }
+
+        .glass-header {
+            background: var(--header-bg);
+            backdrop-filter: saturate(180%) blur(24px);
+            -webkit-backdrop-filter: saturate(180%) blur(24px);
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        .glass-sheet {
+            background: var(--sheet-bg);
+            backdrop-filter: saturate(180%) blur(28px);
+            -webkit-backdrop-filter: saturate(180%) blur(28px);
+            border-top: 1px solid var(--glass-border);
+        }
+
+        .ios-input {
+            background: var(--input-bg);
+            color: var(--text-primary);
+            border: 1px solid transparent;
+            transition: all 0.2s ease;
+            font-size: 16px !important; /* 防止 iOS 自動放大 */
+        }
+        .ios-input:focus {
+            border-color: rgba(59, 130, 246, 0.6);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+            outline: none;
+        }
+
+        /* 隱藏捲軸 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* 精緻滑桿 */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(156, 163, 175, 0.28);
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 22px;
+            width: 22px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #34D399, #3B82F6);
+            box-shadow: 0 2px 10px rgba(59, 130, 246, 0.5);
+            margin-top: -8px;
+            cursor: pointer;
+            border: 2px solid #FFFFFF;
+            transition: transform 0.15s ease;
+        }
+        input[type=range]:active::-webkit-slider-thumb {
+            transform: scale(1.15);
+        }
+
+        /* 底部抽屜動畫 */
+        .sheet-panel {
+            transform: translateY(100%);
+            transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+        }
+        .sheet-open .sheet-panel {
+            transform: translateY(0);
+        }
+        .sheet-backdrop {
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        .sheet-open .sheet-backdrop {
+            opacity: 1;
+        }
+
+        /* 分割線 */
+        .themed-divider > :not([hidden]) ~ :not([hidden]) {
+            border-top: 1px solid var(--divider);
+        }
+
+        /* 等寬數字 */
+        .tabular {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 微光 Hero 漸層文字 */
+        .hero-gradient-text {
+            background: linear-gradient(135deg, #34D399 0%, #38BDF8 55%, #818CF8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-blue-500 selection:text-white">
+
+    <!-- 環境微光漸層背景 -->
+    <div class="ambient-bg">
+        <div class="ambient-orb w-[340px] h-[340px] bg-blue-600 -top-24 -left-24"></div>
+        <div class="ambient-orb w-[300px] h-[300px] bg-emerald-500 top-32 -right-28"></div>
+        <div class="ambient-orb w-[280px] h-[280px] bg-indigo-600 bottom-10 left-1/4"></div>
+    </div>
+
+    <!-- 頂部毛玻璃導覽列 -->
+    <header class="sticky top-0 z-30 glass-header px-4 pt-3 pb-2.5">
+        <div class="max-w-lg mx-auto flex items-center justify-between">
+            <div>
+                <div class="flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <p class="text-[10px] font-bold tracking-[0.14em] uppercase" style="color: var(--text-secondary);">PORTFOLIO PRO</p>
+                </div>
+                <h1 class="text-xl font-extrabold tracking-tight">平均成本計算機</h1>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- 幣別快速切換 -->
+                <button id="currencyBtn" onclick="cycleCurrency()" class="h-9 px-3 rounded-full glass-card text-xs font-bold tracking-wide flex items-center gap-1 active:scale-95 transition-transform" aria-label="切換幣別">
+                    <span id="currencyLabel" class="text-emerald-500">HK$</span>
+                </button>
+
+                <!-- 深色/淺色切換按鈕 -->
+                <button id="themeToggleBtn" onclick="toggleTheme()" class="w-9 h-9 rounded-full glass-card flex items-center justify-center active:scale-95 transition-transform" aria-label="切換深淺色模式">
+                    <i id="themeIcon" class="fa-solid fa-sun text-amber-400 text-sm"></i>
+                </button>
+
+                <!-- 新增股票按鈕 -->
+                <button onclick="openAddStockModal()" class="w-9 h-9 rounded-full bg-gradient-to-tr from-blue-600 to-emerald-500 text-white shadow-lg shadow-blue-500/25 flex items-center justify-center active:scale-95 transition-transform" aria-label="新增股票">
+                    <i class="fa-solid fa-plus text-sm"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- 頂部橫向滑動股票標籤列 (Pill-shaped Segmented Control) -->
+        <div class="max-w-lg mx-auto mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" id="stockTabsContainer">
+            <!-- 動態生成 -->
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="max-w-lg mx-auto px-4 pt-4 space-y-4">
+
+        <!-- 1. Hero 平均均價焦點卡片 -->
+        <section class="relative overflow-hidden rounded-[28px] glass-card p-5">
+            <!-- 卡片內部微光裝飾 -->
+            <div class="absolute -top-16 -right-16 w-44 h-44 bg-gradient-to-br from-emerald-400/25 to-blue-500/20 rounded-full blur-2xl pointer-events-none"></div>
+
+            <div class="relative z-10">
+                <!-- 頂部股票代號與狀態膠囊 -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="currentStockBadge" class="px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-400 border border-blue-400/20 text-xs font-extrabold tracking-wide shrink-0">--</span>
+                        <h2 id="currentStockName" class="text-sm font-semibold truncate" style="color: var(--text-secondary);">載入中...</h2>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span id="statusPill" class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-400/20 text-[11px] font-bold tabular flex items-center gap-1">
+                            <i class="fa-solid fa-layer-group text-[9px]"></i>
+                            <span id="displayTotalCount">0 次</span>
+                        </span>
+                        <button onclick="deleteCurrentStock()" class="w-7 h-7 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 hover:bg-red-500/15 hover:text-red-400 active:scale-90 transition-all" title="刪除此股票">
+                            <i class="fa-regular fa-trash-can text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 超大號平均均價視覺焦點 -->
+                <div class="mt-5 mb-5">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5" style="color: var(--text-secondary);">
+                        <span>平均均價 (AVERAGE COST)</span>
+                    </p>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <span id="heroCurrencySymbol" class="text-2xl font-bold opacity-70">HK$</span>
+                        <span id="displayAvgPrice" class="text-5xl sm:text-[54px] font-extrabold tracking-tight tabular hero-gradient-text leading-none">0.00</span>
+                        <span class="text-xs font-semibold opacity-60 ml-0.5">/ 股</span>
+                    </div>
+                </div>
+
+                <!-- 數據指標網格 -->
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div class="rounded-2xl p-3 border border-white/5" style="background: var(--input-bg);">
+                        <p class="text-[10px] font-semibold uppercase tracking-wide" style="color: var(--text-secondary);">總投入金額</p>
+                        <p id="displayTotalAmount" class="text-sm font-extrabold mt-1 tabular truncate">HK$0</p>
+                    </div>
+                    <div class="rounded-2xl p-3 border border-white/5" style="background: var(--input-bg);">
+                        <p class="text-[10px] font-semibold uppercase tracking-wide" style="color: var(--text-secondary);">總持有股數</p>
+                        <p id="displayTotalShares" class="text-sm font-extrabold mt-1 tabular truncate">0</p>
+                    </div>
+                    <div class="rounded-2xl p-3 border border-white/5" style="background: var(--input-bg);">
+                        <p class="text-[10px] font-semibold uppercase tracking-wide" style="color: var(--text-secondary);">最近成交價</p>
+                        <p id="displayLastPrice" class="text-sm font-extrabold mt-1 tabular truncate">-</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. 互動式視覺化圖表 (Chart.js) -->
+        <section class="rounded-[26px] glass-card p-5">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h3 class="text-sm font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-chart-area text-emerald-400"></i>
+                        <span>均價走勢分析</span>
+                    </h3>
+                    <p class="text-[11px] mt-0.5" style="color: var(--text-secondary);">比較每次買入單價與平均成本線</p>
+                </div>
+                <div class="flex p-0.5 rounded-xl text-[11px] font-bold" style="background: var(--input-bg);">
+                    <button id="btnChartLine" onclick="switchChart('line')" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white shadow-sm transition-all">走勢</button>
+                    <button id="btnChartBar" onclick="switchChart('bar')" class="px-2.5 py-1 rounded-lg transition-all" style="color: var(--text-secondary);">金額</button>
+                </div>
+            </div>
+
+            <div class="relative h-56 w-full">
+                <canvas id="mainChart"></canvas>
+                <div id="chartEmptyState" class="hidden absolute inset-0 flex flex-col items-center justify-center rounded-2xl" style="color: var(--text-secondary);">
+                    <i class="fa-solid fa-chart-line text-3xl mb-2 opacity-30"></i>
+                    <p class="text-xs font-medium">點擊下方「+ 新增紀錄」繪製走勢圖</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. 即時加倉攤平模擬器 -->
+        <section class="rounded-[26px] glass-card p-5">
+            <div class="flex items-center justify-between mb-3.5">
+                <div class="flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-xl bg-gradient-to-br from-emerald-500/20 to-blue-500/20 text-emerald-400 flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    </span>
+                    <div>
+                        <h3 class="text-sm font-bold">加倉攤平模擬器</h3>
+                        <p class="text-[10px]" style="color: var(--text-secondary);">滑動即時預測新均價變化</p>
+                    </div>
+                </div>
+                <span id="simDiffBadge" class="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-white/10 text-gray-400 tabular">無變化</span>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <div class="flex justify-between text-xs font-semibold mb-1.5">
+                        <span style="color: var(--text-secondary);">模擬再投入金額</span>
+                        <span id="simAmountLabel" class="font-bold tabular">HK$1,500</span>
+                    </div>
+                    <input type="range" id="simAmountSlider" min="100" max="50000" step="100" value="1500" oninput="updateSimulation()">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs font-semibold mb-1.5">
+                        <span style="color: var(--text-secondary);">模擬買入股數</span>
+                        <span id="simSharesLabel" class="font-bold tabular">10 股</span>
+                    </div>
+                    <input type="range" id="simSharesSlider" min="1" max="500" step="1" value="10" oninput="updateSimulation()">
+                </div>
+
+                <!-- 模擬結果對比 -->
+                <div class="rounded-2xl p-3.5 flex items-center justify-between border border-white/5" style="background: var(--input-bg);">
+                    <div>
+                        <p class="text-[10px] font-semibold uppercase tracking-wide" style="color: var(--text-secondary);">預測新平均均價</p>
+                        <p class="text-2xl font-extrabold tabular mt-0.5 hero-gradient-text">
+                            <span id="simCurrencySymbol" class="text-sm font-bold mr-0.5">HK$</span><span id="simNewAvg">0.00</span>
+                        </p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-[10px] font-semibold" style="color: var(--text-secondary);">模擬單價 <span id="simBuyPrice" class="font-bold text-blue-400 tabular">HK$150.00</span></p>
+                        <button onclick="applySimulationToSheet()" class="mt-1.5 px-3 py-1.5 rounded-full bg-blue-500/15 text-blue-400 text-[11px] font-bold active:scale-95 transition-transform">
+                            套用並新增 <i class="fa-solid fa-arrow-right ml-0.5 text-[9px]"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. 買入明細紀錄 -->
+        <section class="rounded-[26px] glass-card p-5">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="text-sm font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-clock-rotate-left text-blue-400"></i>
+                    <span>買入明細紀錄</span>
+                </h3>
+                <button onclick="clearAllRecords()" class="text-[11px] font-bold text-red-400 active:opacity-60 px-2 py-1">清空全部</button>
+            </div>
+
+            <div id="recordsList" class="themed-divider">
+                <!-- 動態產生紀錄 -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 底部浮動新增按鈕 (Floating Action Pill) -->
+    <div class="fixed bottom-0 left-0 right-0 z-30 flex justify-center pointer-events-none" style="padding-bottom: calc(env(safe-area-inset-bottom) + 18px);">
+        <button onclick="openAddRecordSheet()" class="pointer-events-auto px-6 py-3.5 rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600 text-white font-extrabold text-sm shadow-2xl shadow-blue-600/35 flex items-center gap-2.5 active:scale-95 transition-transform border border-white/20">
+            <i class="fa-solid fa-plus text-base"></i>
+            <span>新增買入紀錄</span>
+        </button>
+    </div>
+
+    <!-- 頂部浮動 Toast 提示 -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 -translate-y-2">
+        <div class="glass-card px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2 text-xs font-bold">
+            <i class="fa-solid fa-circle-check text-emerald-400"></i>
+            <span id="toastMessage">已儲存</span>
+        </div>
+    </div>
+
+    <!-- Bottom Sheet 1: 新增買入紀錄 (支援次數批次定投) -->
+    <div id="addRecordModal" class="fixed inset-0 z-50 hidden">
+        <div class="sheet-backdrop absolute inset-0 bg-black/55 backdrop-blur-sm" onclick="closeSheet('addRecordModal')"></div>
+        <div class="sheet-panel glass-sheet absolute bottom-0 left-0 right-0 rounded-t-[32px] p-6 max-w-lg mx-auto shadow-2xl" style="padding-bottom: calc(env(safe-area-inset-bottom) + 24px);">
+            <div class="w-10 h-1.5 rounded-full bg-gray-400/40 mx-auto mb-5"></div>
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h3 class="text-lg font-extrabold">新增分批買入 / 定投</h3>
+                    <p class="text-xs" style="color: var(--text-secondary);">支援一鍵輸入次數批次建立紀錄</p>
+                </div>
+                <button onclick="closeSheet('addRecordModal')" class="w-8 h-8 rounded-full flex items-center justify-center opacity-70" style="background: var(--input-bg);">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="addRecordForm" onsubmit="handleAddRecord(event)" class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-bold mb-1.5 ml-1" style="color: var(--text-secondary);">每次投入金額</label>
+                        <div class="relative">
+                            <span id="formCurrencyPrefix" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold opacity-60">HK$</span>
+                            <input type="number" id="inputAmount" step="any" min="0.01" required placeholder="1500"
+                                class="ios-input w-full rounded-2xl pl-12 pr-3 py-3.5 font-bold tabular">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold mb-1.5 ml-1" style="color: var(--text-secondary);">每次買入股數</label>
+                        <input type="number" id="inputShares" step="any" min="0.0001" required placeholder="10"
+                            class="ios-input w-full rounded-2xl px-3.5 py-3.5 font-bold tabular">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 items-end">
+                    <div>
+                        <label class="block text-[11px] font-bold mb-1.5 ml-1" style="color: var(--text-secondary);">購買次數 (批次)</label>
+                        <div class="flex items-center rounded-2xl p-1" style="background: var(--input-bg);">
+                            <button type="button" onclick="adjustRepeatCount(-1)" class="w-10 h-10 rounded-xl glass-card font-bold active:scale-90 transition-transform">-</button>
+                            <input type="number" id="inputRepeat" value="1" min="1" max="100" required
+                                class="w-full bg-transparent text-center font-extrabold tabular outline-none">
+                            <button type="button" onclick="adjustRepeatCount(1)" class="w-10 h-10 rounded-xl glass-card font-bold active:scale-90 transition-transform">+</button>
+                        </div>
+                    </div>
+                    <div class="rounded-2xl px-3.5 py-2.5 border border-emerald-500/20 bg-emerald-500/10">
+                        <p class="text-[10px] font-bold text-emerald-400">單次隱含成交價</p>
+                        <p id="previewUnitPrice" class="text-sm font-extrabold text-emerald-400 tabular mt-0.5">HK$0.00</p>
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-blue-600 text-white font-extrabold text-sm shadow-lg shadow-blue-500/25 active:scale-[0.98] transition-transform mt-2">
+                    <span id="submitBtnText">加入買入紀錄</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Bottom Sheet 2: 新增股票 -->
+    <div id="addStockModal" class="fixed inset-0 z-50 hidden">
+        <div class="sheet-backdrop absolute inset-0 bg-black/55 backdrop-blur-sm" onclick="closeSheet('addStockModal')"></div>
+        <div class="sheet-panel glass-sheet absolute bottom-0 left-0 right-0 rounded-t-[32px] p-6 max-w-lg mx-auto shadow-2xl" style="padding-bottom: calc(env(safe-area-inset-bottom) + 24px);">
+            <div class="w-10 h-1.5 rounded-full bg-gray-400/40 mx-auto mb-5"></div>
+            <h3 class="text-lg font-extrabold mb-4">新增追蹤股票</h3>
+            <form onsubmit="handleAddStock(event)" class="space-y-4">
+                <div>
+                    <label class="block text-[11px] font-bold mb-1.5 ml-1" style="color: var(--text-secondary);">股票代號 (例如: AAPL, 0700.HK, NVDA)</label>
+                    <input type="text" id="newStockSymbol" required maxlength="12" placeholder="輸入代號"
+                        class="ios-input w-full rounded-2xl px-4 py-3.5 font-extrabold uppercase">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold mb-1.5 ml-1" style="color: var(--text-secondary);">股票名稱 (選填)</label>
+                    <input type="text" id="newStockName" maxlength="20" placeholder="例如: 蘋果公司"
+                        class="ios-input w-full rounded-2xl px-4 py-3.5 font-semibold">
+                </div>
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeSheet('addStockModal')" class="flex-1 py-3.5 rounded-2xl font-bold" style="background: var(--input-bg);">取消</button>
+                    <button type="submit" class="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-extrabold shadow-lg shadow-blue-500/20">建立股票</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Bottom Sheet 3: 編輯單筆紀錄 -->
+    <div id="editRecordModal" class="fixed inset-0 z-50 hidden">
+        <div class="sheet-backdrop absolute inset-0 bg-black/55 backdrop-blur-sm" onclick="closeSheet('editRecordModal')"></div>
+        <div class="sheet-panel glass-sheet absolute bottom-0 left-0 right-0 rounded-t-[32px] p-6 max-w-lg mx-auto shadow-2xl" style="padding-bottom: calc(env(safe-area-inset-bottom) + 24px);">
+            <div class="w-10 h-1.5 rounded-full bg-gray-400/40 mx-auto mb-5"></div>
+            <h3 class="text-lg font-extrabold mb-4">編輯買入紀錄</h3>
+            <form onsubmit="handleSaveEditRecord(event)" class="space-y-4">
+                <input type="hidden" id="editRecordId">
+                <div>
+                    <label class="block text-[11px] font-bold mb-1.5 ml-1" style="color: var(--text-secondary);">投入金額</label>
+                    <input type="number" id="editRecordAmount" step="any" min="0.01" required
+                        class="ios-input w-full rounded-2xl px-4 py-3.5 font-bold tabular">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold mb-1.5 ml-1" style="color: var(--text-secondary);">股數</label>
+                    <input type="number" id="editRecordShares" step="any" min="0.0001" required
+                        class="ios-input w-full rounded-2xl px-4 py-3.5 font-bold tabular">
+                </div>
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeSheet('editRecordModal')" class="flex-1 py-3.5 rounded-2xl font-bold" style="background: var(--input-bg);">取消</button>
+                    <button type="submit" class="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-extrabold">儲存修改</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 狀態管理與 LocalStorage
+        // ==========================================
+        const STORAGE_KEY = 'ios_stock_avg_pro_v2';
+        const CURRENCIES = ['HK$', 'US$', 'NT$'];
+
+        const DEFAULT_DATA = {
+            theme: 'dark',
+            currency: 'HK$',
+            activeStockId: 'stock_0700',
+            stocks: [
+                {
+                    id: 'stock_0700',
+                    symbol: '0700.HK',
+                    name: '騰訊控股 Tencent',
+                    records: [
+                        { id: 't1', amount: 4200, shares: 10, date: '2026-09-12' },
+                        { id: 't2', amount: 3900, shares: 10, date: '2026-10-08' },
+                        { id: 't3', amount: 3650, shares: 10, date: '2026-11-04' },
+                        { id: 't4', amount: 3820, shares: 10, date: '2026-12-15' }
+                    ]
+                },
+                {
+                    id: 'stock_aapl',
+                    symbol: 'AAPL',
+                    name: 'Apple Inc.',
+                    records: [
+                        { id: 'a1', amount: 1850, shares: 10, date: '2026-10-01' },
+                        { id: 'a2', amount: 1720, shares: 10, date: '2026-11-10' },
+                        { id: 'a3', amount: 1940, shares: 10, date: '2026-12-18' }
+                    ]
+                }
+            ]
+        };
+
+        let appData = loadData();
+        let currentChartType = 'line';
+        let chartInstance = null;
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.stocks) && parsed.stocks.length > 0) {
+                        return parsed;
+                    }
+                }
+            } catch (e) { console.error(e); }
+            return JSON.parse(JSON.stringify(DEFAULT_DATA));
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            } catch (e) { console.error(e); }
+        }
+
+        function getActiveStock() {
+            let stock = appData.stocks.find(s => s.id === appData.activeStockId);
+            if (!stock && appData.stocks.length > 0) {
+                stock = appData.stocks[0];
+                appData.activeStockId = stock.id;
+            }
+            return stock;
+        }
+
+        // ==========================================
+        // 主題 (Dark / Light) 與幣別切換
+        // ==========================================
+        function applyTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('themeIcon');
+            if (appData.theme === 'dark') {
+                html.classList.add('dark');
+                icon.className = 'fa-solid fa-sun text-amber-400 text-sm';
+            } else {
+                html.classList.remove('dark');
+                icon.className = 'fa-solid fa-moon text-indigo-500 text-sm';
+            }
+        }
+
+        function toggleTheme() {
+            appData.theme = appData.theme === 'dark' ? 'light' : 'dark';
+            applyTheme();
+            saveData();
+            renderChart(getActiveStock());
+        }
+
+        function cycleCurrency() {
+            const idx = CURRENCIES.indexOf(appData.currency);
+            appData.currency = CURRENCIES[(idx + 1) % CURRENCIES.length];
+            saveData();
+            renderAll();
+            showToast(`已切換幣別為 ${appData.currency}`);
+        }
+
+        // ==========================================
+        // 格式化工具
+        // ==========================================
+        function formatNum(num, decimals = 2) {
+            return Number(num || 0).toLocaleString('en-US', {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            });
+        }
+
+        function formatShares(num) {
+            const n = Number(num || 0);
+            return Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { maximumFractionDigits: 4 });
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').innerText = msg;
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 2200);
+        }
+
+        // ==========================================
+        // 畫面渲染
+        // ==========================================
+        function renderAll() {
+            const stock = getActiveStock();
+            if (!stock) return;
+
+            // 更新所有幣別符號
+            const cur = appData.currency || 'HK$';
+            document.getElementById('currencyLabel').innerText = cur;
+            document.getElementById('heroCurrencySymbol').innerText = cur;
+            document.getElementById('simCurrencySymbol').innerText = cur;
+            document.getElementById('formCurrencyPrefix').innerText = cur;
+
+            renderTabs();
+            renderDashboard(stock);
+            renderRecordsList(stock);
+            renderChart(stock);
+            updateSimulation();
+            updatePreviewUnitPrice();
+        }
+
+        function renderTabs() {
+            const container = document.getElementById('stockTabsContainer');
+            container.innerHTML = '';
+
+            appData.stocks.forEach(stock => {
+                const isActive = stock.id === appData.activeStockId;
+                const btn = document.createElement('button');
+                btn.className = `px-4 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition-all active:scale-95 ${
+                    isActive
+                        ? 'bg-gradient-to-r from-blue-600 to-emerald-500 text-white shadow-md shadow-blue-500/20'
+                        : 'glass-card opacity-75 hover:opacity-100'
+                }`;
+                btn.innerText = stock.symbol;
+                btn.onclick = () => {
+                    appData.activeStockId = stock.id;
+                    saveData();
+                    renderAll();
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function calculateTotals(stock) {
+            let totalAmount = 0;
+            let totalShares = 0;
+            stock.records.forEach(r => {
+                totalAmount += Number(r.amount);
+                totalShares += Number(r.shares);
+            });
+            const avgPrice = totalShares > 0 ? totalAmount / totalShares : 0;
+            const lastRec = stock.records[stock.records.length - 1];
+            const lastPrice = lastRec && lastRec.shares > 0 ? lastRec.amount / lastRec.shares : 0;
+            return { totalAmount, totalShares, avgPrice, lastPrice, count: stock.records.length };
+        }
+
+        function renderDashboard(stock) {
+            const cur = appData.currency || 'HK$';
+            const { totalAmount, totalShares, avgPrice, lastPrice, count } = calculateTotals(stock);
+
+            document.getElementById('currentStockBadge').innerText = stock.symbol;
+            document.getElementById('currentStockName').innerText = stock.name || stock.symbol;
+            document.getElementById('displayAvgPrice').innerText = formatNum(avgPrice, 2);
+            document.getElementById('displayTotalAmount').innerText = `${cur}${formatNum(totalAmount, totalAmount % 1 === 0 ? 0 : 2)}`;
+            document.getElementById('displayTotalShares').innerText = formatShares(totalShares);
+            document.getElementById('displayLastPrice').innerText = count > 0 ? `${cur}${formatNum(lastPrice, 2)}` : '-';
+            document.getElementById('displayTotalCount').innerText = `${count} 次`;
+        }
+
+        function renderRecordsList(stock) {
+            const cur = appData.currency || 'HK$';
+            const listEl = document.getElementById('recordsList');
+            listEl.innerHTML = '';
+
+            if (stock.records.length === 0) {
+                listEl.innerHTML = `
+                    <div class="py-8 text-center" style="color: var(--text-secondary);">
+                        <i class="fa-regular fa-folder-open text-2xl mb-2 opacity-40"></i>
+                        <p class="text-xs font-semibold">尚無買入紀錄</p>
+                    </div>
+                `;
+                return;
+            }
+
+            [...stock.records].reverse().forEach((rec, idx) => {
+                const realIndex = stock.records.length - idx;
+                const unitPrice = rec.shares > 0 ? rec.amount / rec.shares : 0;
+
+                const item = document.createElement('div');
+                item.className = 'py-3.5 flex items-center justify-between gap-3';
+                item.innerHTML = `
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-blue-500/15 to-emerald-500/15 text-emerald-400 font-extrabold text-xs flex items-center justify-center shrink-0">
+                            #${realIndex}
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-sm font-bold tabular truncate">
+                                ${cur}${formatNum(rec.amount, rec.amount % 1 === 0 ? 0 : 2)}
+                                <span class="text-xs font-medium opacity-60 ml-1">/ ${formatShares(rec.shares)} 股</span>
+                            </p>
+                            <p class="text-[11px] mt-0.5 tabular" style="color: var(--text-secondary);">
+                                單價 <span class="font-bold text-blue-400">${cur}${formatNum(unitPrice, 2)}</span>
+                                ${rec.date ? ` • ${rec.date}` : ''}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button onclick="openEditRecordModal('${rec.id}')" class="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-transform" style="background: var(--input-bg);" aria-label="編輯">
+                            <i class="fa-solid fa-pen text-[10px]"></i>
+                        </button>
+                        <button onclick="deleteRecord('${rec.id}')" class="w-8 h-8 rounded-full bg-red-500/15 text-red-400 flex items-center justify-center active:scale-90 transition-transform" aria-label="刪除">
+                            <i class="fa-solid fa-trash-can text-[10px]"></i>
+                        </button>
+                    </div>
+                `;
+                listEl.appendChild(item);
+            });
+        }
+
+        // ==========================================
+        // 互動式圖表 (Chart.js)
+        // ==========================================
+        function switchChart(type) {
+            currentChartType = type;
+            const btnLine = document.getElementById('btnChartLine');
+            const btnBar = document.getElementById('btnChartBar');
+            if (type === 'line') {
+                btnLine.className = 'px-2.5 py-1 rounded-lg bg-blue-600 text-white shadow-sm transition-all';
+                btnBar.className = 'px-2.5 py-1 rounded-lg transition-all';
+                btnBar.style.color = 'var(--text-secondary)';
+            } else {
+                btnBar.className = 'px-2.5 py-1 rounded-lg bg-emerald-500 text-white shadow-sm transition-all';
+                btnLine.className = 'px-2.5 py-1 rounded-lg transition-all';
+                btnLine.style.color = 'var(--text-secondary)';
+            }
+            renderChart(getActiveStock());
+        }
+
+        function renderChart(stock) {
+            const emptyState = document.getElementById('chartEmptyState');
+            if (!stock || stock.records.length === 0) {
+                emptyState.classList.remove('hidden');
+                if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            const ctx = document.getElementById('mainChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+
+            const isDark = appData.theme === 'dark';
+            const tickColor = isDark ? '#9CA3AF' : '#6B7280';
+            const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+            const cur = appData.currency || 'HK$';
+
+            const labels = [];
+            const avgData = [];
+            const buyPriceData = [];
+            const amountData = [];
+
+            let cumAmount = 0;
+            let cumShares = 0;
+            stock.records.forEach((r, idx) => {
+                labels.push(`#${idx + 1}`);
+                cumAmount += Number(r.amount);
+                cumShares += Number(r.shares);
+                avgData.push(Number((cumAmount / cumShares).toFixed(2)));
+                buyPriceData.push(Number((r.amount / r.shares).toFixed(2)));
+                amountData.push(Number(r.amount));
+            });
+
+            if (currentChartType === 'line') {
+                const gradient = ctx.createLinearGradient(0, 0, 0, 220);
+                gradient.addColorStop(0, 'rgba(52, 211, 153, 0.35)');
+                gradient.addColorStop(1, 'rgba(59, 130, 246, 0.0)');
+
+                chartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                label: '平均均價線',
+                                data: avgData,
+                                borderColor: '#34D399',
+                                backgroundColor: gradient,
+                                borderWidth: 3,
+                                fill: true,
+                                tension: 0.38,
+                                pointBackgroundColor: '#0B0D12',
+                                pointBorderColor: '#34D399',
+                                pointBorderWidth: 2.5,
+                                pointRadius: 4.5,
+                            },
+                            {
+                                label: '單次買入價',
+                                data: buyPriceData,
+                                borderColor: '#3B82F6',
+                                borderWidth: 2,
+                                borderDash: [4, 4],
+                                fill: false,
+                                tension: 0.25,
+                                pointBackgroundColor: '#3B82F6',
+                                pointRadius: 3.5,
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: { color: tickColor, boxWidth: 10, usePointStyle: true, font: { size: 11, weight: '600' } }
+                            },
+                            tooltip: {
+                                backgroundColor: isDark ? 'rgba(20, 24, 34, 0.95)' : 'rgba(17, 24, 39, 0.9)',
+                                titleColor: '#FFFFFF',
+                                bodyColor: '#E5E7EB',
+                                borderColor: 'rgba(255,255,255,0.1)',
+                                borderWidth: 1,
+                                cornerRadius: 12,
+                                padding: 10,
+                                callbacks: {
+                                    label: c => ` ${c.dataset.label}: ${cur}${formatNum(c.parsed.y, 2)}`
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 11 } } },
+                            y: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 11 }, callback: v => `${cur}${v}` } }
+                        }
+                    }
+                });
+            } else {
+                chartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: [{
+                            label: '投入金額',
+                            data: amountData,
+                            backgroundColor: 'rgba(59, 130, 246, 0.85)',
+                            borderRadius: 10,
+                            barPercentage: 0.58
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: 'rgba(20, 24, 34, 0.95)',
+                                cornerRadius: 12,
+                                padding: 10,
+                                callbacks: {
+                                    label: c => ` 投入金額: ${cur}${formatNum(c.parsed.y, 0)}`
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 11 } } },
+                            y: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 11 }, callback: v => `${cur}${v}` } }
+                        }
+                    }
+                });
+            }
+        }
+
+        // ==========================================
+        // 加倉攤平模擬器
+        // ==========================================
+        function updateSimulation() {
+            const stock = getActiveStock();
+            if (!stock) return;
+            const cur = appData.currency || 'HK$';
+            const { totalAmount, totalShares, avgPrice } = calculateTotals(stock);
+
+            const simAmt = parseFloat(document.getElementById('simAmountSlider').value) || 0;
+            const simShs = parseFloat(document.getElementById('simSharesSlider').value) || 1;
+
+            document.getElementById('simAmountLabel').innerText = `${cur}${formatNum(simAmt, 0)}`;
+            document.getElementById('simSharesLabel').innerText = `${formatShares(simShs)} 股`;
+
+            const simBuyPrice = simAmt / simShs;
+            const newAvg = (totalAmount + simAmt) / (totalShares + simShs);
+
+            document.getElementById('simBuyPrice').innerText = `${cur}${formatNum(simBuyPrice, 2)}`;
+            document.getElementById('simNewAvg').innerText = formatNum(newAvg, 2);
+
+            const badge = document.getElementById('simDiffBadge');
+            if (totalShares === 0) {
+                badge.innerText = '首筆預估';
+                badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-400 tabular';
+            } else {
+                const diff = newAvg - avgPrice;
+                const pct = avgPrice > 0 ? (diff / avgPrice) * 100 : 0;
+                if (diff < -0.001) {
+                    badge.innerText = `↓ ${Math.abs(pct).toFixed(2)}%`;
+                    badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 tabular';
+                } else if (diff > 0.001) {
+                    badge.innerText = `↑ +${pct.toFixed(2)}%`;
+                    badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-red-500/15 text-red-400 tabular';
+                } else {
+                    badge.innerText = '持平';
+                    badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-white/10 text-gray-400 tabular';
+                }
+            }
+        }
+
+        function applySimulationToSheet() {
+            document.getElementById('inputAmount').value = document.getElementById('simAmountSlider').value;
+            document.getElementById('inputShares').value = document.getElementById('simSharesSlider').value;
+            document.getElementById('inputRepeat').value = '1';
+            updatePreviewUnitPrice();
+            openAddRecordSheet();
+        }
+
+        // ==========================================
+        // Bottom Sheet 控制
+        // ==========================================
+        function openSheet(modalId) {
+            const modal = document.getElementById(modalId);
+            modal.classList.remove('hidden');
+            requestAnimationFrame(() => modal.classList.add('sheet-open'));
+        }
+
+        function closeSheet(modalId) {
+            const modal = document.getElementById(modalId);
+            modal.classList.remove('sheet-open');
+            setTimeout(() => modal.classList.add('hidden'), 320);
+        }
+
+        function openAddRecordSheet() { openSheet('addRecordModal'); }
+        function openAddStockModal() { openSheet('addStockModal'); }
+
+        // ==========================================
+        // 紀錄與股票 CRUD
+        // ==========================================
+        const inputAmountEl = document.getElementById('inputAmount');
+        const inputSharesEl = document.getElementById('inputShares');
+        const inputRepeatEl = document.getElementById('inputRepeat');
+
+        function updatePreviewUnitPrice() {
+            const cur = appData.currency || 'HK$';
+            const amt = parseFloat(inputAmountEl.value) || 0;
+            const shs = parseFloat(inputSharesEl.value) || 0;
+            const rep = parseInt(inputRepeatEl.value) || 1;
+            const price = shs > 0 ? amt / shs : 0;
+            document.getElementById('previewUnitPrice').innerText = `${cur}${formatNum(price, 2)}`;
+            document.getElementById('submitBtnText').innerText = rep > 1 ? `批次加入 ${rep} 筆定投紀錄` : '加入買入紀錄';
+        }
+
+        inputAmountEl.addEventListener('input', updatePreviewUnitPrice);
+        inputSharesEl.addEventListener('input', updatePreviewUnitPrice);
+        inputRepeatEl.addEventListener('input', updatePreviewUnitPrice);
+
+        function adjustRepeatCount(delta) {
+            let val = parseInt(inputRepeatEl.value) || 1;
+            val = Math.min(100, Math.max(1, val + delta));
+            inputRepeatEl.value = val;
+            updatePreviewUnitPrice();
+        }
+
+        function handleAddRecord(e) {
+            e.preventDefault();
+            const stock = getActiveStock();
+            if (!stock) return;
+
+            const amount = parseFloat(inputAmountEl.value);
+            const shares = parseFloat(inputSharesEl.value);
+            const repeat = Math.max(1, parseInt(inputRepeatEl.value) || 1);
+            if (isNaN(amount) || amount <= 0 || isNaN(shares) || shares <= 0) return;
+
+            const today = new Date().toISOString().split('T')[0];
+            for (let i = 0; i < repeat; i++) {
+                stock.records.push({
+                    id: 'rec_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+                    amount, shares, date: today
+                });
+            }
+
+            saveData();
+            renderAll();
+            closeSheet('addRecordModal');
+            inputAmountEl.value = '';
+            inputSharesEl.value = '';
+            inputRepeatEl.value = '1';
+            showToast(repeat > 1 ? `已新增 ${repeat} 筆紀錄` : '已新增買入紀錄');
+        }
+
+        function deleteRecord(recId) {
+            const stock = getActiveStock();
+            if (!stock) return;
+            stock.records = stock.records.filter(r => r.id !== recId);
+            saveData();
+            renderAll();
+            showToast('已刪除紀錄');
+        }
+
+        function clearAllRecords() {
+            const stock = getActiveStock();
+            if (!stock || stock.records.length === 0) return;
+            stock.records = [];
+            saveData();
+            renderAll();
+            showToast('已清空所有明細');
+        }
+
+        function handleAddStock(e) {
+            e.preventDefault();
+            const symbol = document.getElementById('newStockSymbol').value.trim().toUpperCase();
+            const name = document.getElementById('newStockName').value.trim();
+            if (!symbol) return;
+
+            const newStock = { id: 'stock_' + Date.now(), symbol, name: name || symbol, records: [] };
+            appData.stocks.push(newStock);
+            appData.activeStockId = newStock.id;
+            saveData();
+            renderAll();
+            document.getElementById('newStockSymbol').value = '';
+            document.getElementById('newStockName').value = '';
+            closeSheet('addStockModal');
+            showToast(`已新增 ${symbol}`);
+        }
+
+        function deleteCurrentStock() {
+            if (appData.stocks.length <= 1) {
+                showToast('至少須保留一檔股票');
+                return;
+            }
+            appData.stocks = appData.stocks.filter(s => s.id !== appData.activeStockId);
+            appData.activeStockId = appData.stocks[0].id;
+            saveData();
+            renderAll();
+            showToast('已刪除股票');
+        }
+
+        function openEditRecordModal(recId) {
+            const stock = getActiveStock();
+            const rec = stock.records.find(r => r.id === recId);
+            if (!rec) return;
+            document.getElementById('editRecordId').value = rec.id;
+            document.getElementById('editRecordAmount').value = rec.amount;
+            document.getElementById('editRecordShares').value = rec.shares;
+            openSheet('editRecordModal');
+        }
+
+        function handleSaveEditRecord(e) {
+            e.preventDefault();
+            const recId = document.getElementById('editRecordId').value;
+            const amount = parseFloat(document.getElementById('editRecordAmount').value);
+            const shares = parseFloat(document.getElementById('editRecordShares').value);
+            const stock = getActiveStock();
+            const rec = stock.records.find(r => r.id === recId);
+            if (rec && amount > 0 && shares > 0) {
+                rec.amount = amount;
+                rec.shares = shares;
+                saveData();
+                renderAll();
+                closeSheet('editRecordModal');
+                showToast('已更新紀錄');
+            }
+        }
+
+        window.onload = function () {
+            applyTheme();
+            renderAll();
+        };
+    </script>
+</body>
+</html>
